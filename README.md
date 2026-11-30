@@ -2,10 +2,11 @@
 
 本地优先的 AI 办公助手，基于阿里巴巴通义实验室开源的 AgentScope Java 构建。Agent 引擎、工具执行与会话存储全部运行在用户本机，模型 API 直连，无需远端后端，文件与对话数据不离开本机。编码辅助是核心能力之一。
 
-| 模块           | 技术栈                    | 说明                       |
-|----------------|---------------------------|----------------------------|
-| **babi-agent** | AgentScope Java 2.0.5     | 后端主干，Web + CLI 双模式 |
-| **babi-ui**    | Vue 3 + TypeScript + Vite | 唯一前端，可定制聊天界面   |
+| 模块            | 技术栈                    | 说明                               |
+|-----------------|---------------------------|------------------------------------|
+| **babi-agent**  | AgentScope Java 2.0.5     | 产品后端主干，Web + CLI 双模式     |
+| **babi-ui**     | Vue 3 + TypeScript + Vite | 产品唯一前端，可定制聊天界面       |
+| **babi-spring** | Spring AI 2.1             | 示例学习模块，与产品无关，互不干扰 |
 
 > 历史上的 LangGraph4j / Spring AI 对照实现已归档至 `archive/multi-framework` 分支（tag: `v0.9-multi-framework`）。
 
@@ -35,9 +36,10 @@
 
 默认使用 Qwen 系列模型：
 
-| 模块           | 模型          | SDK                                   | 环境变量            |
-|----------------|---------------|---------------------------------------|---------------------|
-| **babi-agent** | qwen3.8-flash | agentscope-extensions-model-dashscope | `DASHSCOPE_API_KEY` |
+| 模块            | 模型          | SDK                                   | 环境变量            |
+|-----------------|---------------|---------------------------------------|---------------------|
+| **babi-agent**  | qwen3.8-flash | agentscope-extensions-model-dashscope | `DASHSCOPE_API_KEY` |
+| **babi-spring** | qwen3.7-plus  | spring-ai-starter-model-openai        | `OPENAI_API_KEY`    |
 
 > babi-agent 支持配置备用模型，当主模型不可用时，自动切换到备用模型，这是由框架支持的。
 
@@ -95,6 +97,17 @@ babi --workspace ~/other-project # 指定其他工作区（可选）
 ```
 
 > 开发调试时也可直接运行：`mvn exec:java -pl babi-agent`
+
+### Spring AI 示例学习（babi-spring）
+
+babi-spring 是独立的 Spring AI 学习示例模块，端口 8888，自带演示页 `http://localhost:8888/`
+
+```bash
+export OPENAI_API_KEY=your_api_key
+mvn spring-boot:run -pl babi-spring
+```
+
+覆盖的 Spring AI 用法：Chat/流式、Prompt 模板、ChatMemory、Tool Calling、ReAct Agent、Vision、TTS、图片生成、MCP Server、PgVector RAG、长期记忆。其中 RAG 相关端点需要 PgVector（PG 库 `ai_demo`），其余端点有 API Key 即可体验。
 
 ## Skills 扩展
 

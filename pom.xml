@@ -18,6 +18,7 @@
 
     <modules>
         <module>babi-agent</module>
+        <module>babi-spring</module>
     </modules>
 
     <properties>

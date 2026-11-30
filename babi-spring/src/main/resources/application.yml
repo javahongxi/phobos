@@ -1,0 +1,50 @@
+server:
+  port: 8888
+
+spring:
+  application:
+    name: babi-spring
+  datasource:
+    # RAG 示例依赖 PgVector（docker-compose 起 PG 后执行 spacecloud 的 init_ai_demo.sql）
+    url: jdbc:postgresql://localhost:5432/ai_demo
+    username: ai_user
+    password: ai_user
+  ai:
+    model:
+      audio:
+        speech: none # 禁用 OpenAI Audio Speech 自动配置，使用自定义 DashScopeTtsModel
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+      chat:
+        model: qwen3.7-plus
+        temperature: 0.7
+      image:
+        model: wan2.7-image-pro # 图片生成模型（DashScope文生图）
+      audio:
+        speech:
+          model: cosyvoice-v3-plus # TTS 文字转语音模型（DashScope CosyVoice V3）
+          voice: longanyang # 语音角色（龙安洋，cosyvoice-v3-plus 标杆音色）
+      embedding:
+        model: text-embedding-v3   # Embedding 模型（用于 RAG 向量化）
+    vectorstore:
+      pgvector:
+        dimensions: 1024           # text-embedding-v3 向量维度
+        initialize-schema: false   # 设为false，手动执行 init_ai_demo.sql 初始化
+    chat:
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: always  # 自动创建 spring_ai_chat_memory 表
+    mcp:
+      server:
+        name: babi-spring-mcp-server
+        version: 1.0.0
+        protocol: streamable
+        type: sync
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

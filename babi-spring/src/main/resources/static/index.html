@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spring AI Demo</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11/highlight.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f5f5; height: 100vh; display: flex; flex-direction: column; }
+        header { background: #1a1a2e; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 12px; justify-content: center; }
+        header .header-inner { max-width: 900px; width: 100%; display: flex; align-items: center; gap: 12px; }
+        header h1 { font-size: 18px; font-weight: 600; }
+        header .badge { background: #00d2ff33; color: #00d2ff; font-size: 12px; padding: 2px 8px; border-radius: 10px; }
+
+        .tab-bar { background: #fff; border-bottom: 1px solid #e0e0e0; padding: 0 24px; display: flex; gap: 0; overflow-x: auto; justify-content: center; }
+        .tab-bar .tab-inner { max-width: 900px; width: 100%; display: flex; gap: 0; }
+        .tab-btn { padding: 12px 18px; font-size: 14px; font-weight: 500; color: #666; background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; transition: all 0.2s; }
+        .tab-btn:hover { color: #333; }
+        .tab-btn.active { color: #1a73e8; border-bottom-color: #1a73e8; }
+
+        .tab-content { flex: 1; overflow-y: auto; padding: 24px; display: none; flex-direction: column; }
+        .tab-content.active { display: flex; }
+        .tab-content .content-inner { max-width: 900px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+        .desc { background: #e8f0fe; border-radius: 8px; padding: 12px 16px; font-size: 13px; color: #1a4a8a; line-height: 1.6; }
+        .desc code { background: #d2e3fc; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+
+        .msg-area { flex: 1; min-height: 200px; display: flex; flex-direction: column; gap: 12px; }
+        .msg { padding: 12px 16px; border-radius: 12px; line-height: 1.6; font-size: 14px; word-break: break-word; }
+        .msg.user { max-width: 75%; align-self: flex-end; background: #1a73e8; color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; }
+        .msg.assistant { width: 100%; background: #fff; color: #333; border-bottom-left-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .msg.error { background: #fce8e6; color: #c5221f; }
+
+        .md-content h1, .md-content h2, .md-content h3 { margin: 12px 0 6px; font-weight: 600; }
+        .md-content h1 { font-size: 1.4em; } .md-content h2 { font-size: 1.2em; } .md-content h3 { font-size: 1.1em; }
+        .md-content p { margin: 6px 0; }
+        .md-content ul, .md-content ol { padding-left: 1.8em; margin: 6px 0; }
+        .md-content pre { background: #f6f8fa; border-radius: 6px; padding: 10px; overflow-x: auto; margin: 6px 0; font-size: 13px; }
+        .md-content code { font-family: "SFMono-Regular", Consolas, monospace; font-size: 0.9em; }
+        .md-content :not(pre) > code { background: #f0f0f0; padding: 2px 5px; border-radius: 3px; }
+        .md-content table { border-collapse: collapse; margin: 6px 0; width: 100%; }
+        .md-content th, .md-content td { border: 1px solid #ddd; padding: 5px 10px; text-align: left; }
+        .md-content th { background: #f6f8fa; }
+
+        .input-area { padding: 16px 24px; background: #fff; border-top: 1px solid #e0e0e0; display: flex; gap: 10px; align-items: flex-end; justify-content: center; }
+        .input-area .input-inner { max-width: 900px; width: 100%; display: flex; gap: 10px; align-items: flex-end; }
+        .input-area textarea { flex: 1; border: 1px solid #ddd; border-radius: 8px; padding: 10px 14px; font-size: 14px; font-family: inherit; resize: none; outline: none; min-height: 44px; max-height: 120px; line-height: 1.5; }
+        .input-area textarea:focus { border-color: #1a73e8; }
+        .input-area button { background: #1a73e8; color: #fff; border: none; border-radius: 8px; padding: 10px 20px; font-size: 14px; cursor: pointer; white-space: nowrap; height: 44px; }
+        .input-area button:hover { background: #1557b0; }
+        .input-area button:disabled { background: #ccc; cursor: not-allowed; }
+        .input-area .btn-clear { background: #f5f5f5; color: #666; border: 1px solid #ddd; }
+        .input-area .btn-clear:hover { background: #eee; }
+
+        .typing-indicator { display: inline-block; }
+        .typing-indicator span { display: inline-block; width: 6px; height: 6px; background: #999; border-radius: 50%; margin: 0 2px; animation: bounce 1.4s infinite both; }
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+
+        .examples { display: flex; flex-wrap: wrap; gap: 8px; }
+        .examples button { background: #f0f4ff; border: 1px solid #d2e3fc; border-radius: 16px; padding: 6px 14px; font-size: 12px; color: #1a73e8; cursor: pointer; transition: all 0.2s; }
+        .examples button:hover { background: #d2e3fc; }
+
+        .reasoning-box { margin-bottom: 10px; border-left: 3px solid #d2e3fc; background: #f8fafd; border-radius: 6px; padding: 8px 12px; }
+        .reasoning-box summary { cursor: pointer; color: #1a73e8; font-size: 12px; user-select: none; outline: none; }
+        .reasoning-text { margin-top: 6px; font-size: 13px; color: #888; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+    </style>
+</head>
+<body>
+    <header><div class="header-inner">
+        <h1>Spring AI Demo</h1>
+        <span class="badge">babi-spring</span>
+    </div></header>
+
+    <div class="tab-bar"><div class="tab-inner">
+        <button class="tab-btn active" onclick="switchTab('chat')">AI 对话</button>
+        <button class="tab-btn" onclick="switchTab('memory')">对话记忆</button>
+        <button class="tab-btn" onclick="switchTab('tool')">工具调用</button>
+        <button class="tab-btn" onclick="switchTab('react')">ReAct</button>
+    </div></div>
+
+    <!-- 对话记忆 -->
+    <div id="tab-memory" class="tab-content">
+        <div class="content-inner">
+            <div class="desc">
+                多轮对话记忆，调用 <code>GET /ai/memory/chat?conversationId=...&message=...</code>，SSE 流式输出，相同会话 ID 共享上下文，AI 能"记住"之前的对话。<br>
+                点击"清除记忆"可重置当前会话，开始全新对话。
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:#555;">
+                <span>会话 ID：</span>
+                <code id="memory-session-id" style="background:#f0f4ff;padding:3px 10px;border-radius:4px;color:#1a73e8;"></code>
+                <button onclick="clearMemory()" style="background:#fff3e0;border:1px solid #ffcc80;border-radius:6px;padding:4px 12px;font-size:12px;color:#e65100;cursor:pointer;">清除记忆</button>
+                <button onclick="newSession()" style="background:#f0f0f0;border:1px solid #ddd;border-radius:6px;padding:4px 12px;font-size:12px;color:#555;cursor:pointer;">新会话</button>
+            </div>
+            <div class="examples">
+                <button onclick="quickSend('memory','我叫小明，请记住')">告知姓名</button>
+                <button onclick="quickSend('memory','你还记得我叫什么吗？')">测试记忆</button>
+                <button onclick="quickSend('memory','我喜欢Java和Python')">告知偏好</button>
+                <button onclick="quickSend('memory','我喜欢的编程语言是什么？')">追问偏好</button>
+            </div>
+            <div class="msg-area" id="msgs-memory"></div>
+        </div>
+    </div>
+
+    <!-- 工具调用 -->
+    <div id="tab-tool" class="tab-content">
+        <div class="content-inner">
+            <div class="desc">
+                AI 自动选择并调用工具来获取信息，调用 <code>GET /ai/tool/ask?message=...</code>，SSE 流式输出。<br>
+                可用工具：时间查询（<code>TimeTool</code>）、Web 搜索（<code>WebSearchTool</code>）、HTTP 请求（<code>HttpRequestTool</code>）。<br>
+                AI 会根据问题自主决定调用哪些工具，基于工具返回的实时数据生成回答。
+            </div>
+            <div class="examples">
+                <button onclick="quickSend('tool','现在几点了？')">现在几点</button>
+                <button onclick="quickSend('tool','今天星期几？')">今天星期几</button>
+                <button onclick="quickSend('tool','距离国庆节还有多少天？')">国庆倒计时</button>
+                <button onclick="quickSend('tool','帮我请求 https://jsonplaceholder.typicode.com/posts/1 看看返回什么')">HTTP 请求</button>
+                <button onclick="quickSend('tool','搜索一下最近有什么新上映的电影')">Web 搜索</button>
+            </div>
+            <div class="msg-area" id="msgs-tool"></div>
+        </div>
+    </div>
+
+    <!-- ReAct Agent -->
+    <div id="tab-react" class="tab-content">
+        <div class="content-inner">
+            <div class="desc">
+                ReAct (Reasoning + Acting) Agent 自主推理并调用工具，调用 <code>GET /ai/agent/chat?message=...</code>，SSE 流式输出。<br>
+                与普通工具调用的区别：Agent 具备多步推理能力，可串联多个工具完成复杂任务。<br>
+                另有 <code>GET /ai/agent/chat-with-advisor?message=...</code> 展示 Advisor 链可观测架构。
+            </div>
+            <div class="examples">
+                <button onclick="quickSend('react','现在几点了？')">现在几点</button>
+                <button onclick="quickSend('react','搜索一下最近有什么新上映的电影')">搜索电影</button>
+                <button onclick="quickSend('react','帮我请求 https://jsonplaceholder.typicode.com/posts/1 看看返回什么')">HTTP 请求</button>
+                <button onclick="quickSend('react','现在几点了？然后搜索一下今天的新闻')">多步推理</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;font-size:13px;color:#555;">
+                <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                    <input type="checkbox" id="react-advisor" style="cursor:pointer;"> 使用 Advisor 链模式
+                </label>
+                <span style="font-size:12px;color:#999;">勾选后调用 <code>/ai/agent/chat-with-advisor</code></span>
+            </div>
+            <div class="msg-area" id="msgs-react"></div>
+        </div>
+    </div>
+
+    <!-- AI 对话 -->
+    <div id="tab-chat" class="tab-content active">
+        <div class="content-inner">
+            <div class="desc">
+                基础 AI 对话，调用 <code>GET /ai/chat/stream?message=...</code>，SSE 流式输出。<br>
+                若使用思考模型（如 qwq / qwen3），会先展示 <code>reasoning</code> 思考过程，再流式输出 <code>token</code> 回答内容。
+            </div>
+            <div class="examples">
+                <button onclick="quickSend('chat','你好，请介绍一下你自己')">你好</button>
+                <button onclick="quickSend('chat','Java 17 有哪些新特性？')">Java 17</button>
+                <button onclick="quickSend('chat','用一句话解释什么是微服务')">微服务</button>
+                <button onclick="quickSend('chat','写一首关于编程的短诗')">编程诗</button>
+            </div>
+            <div class="msg-area" id="msgs-chat"></div>
+        </div>
+    </div>
+
+    <!-- Input area -->
+    <div class="input-area">
+        <div class="input-inner">
+            <textarea id="user-input" placeholder="输入消息，Enter 发送，Shift+Enter 换行..." rows="1"></textarea>
+            <button id="send-btn" onclick="sendMessage()">发送</button>
+            <button class="btn-clear" onclick="clearCurrentTab()">清空</button>
+        </div>
+    </div>
+
+    <script>
+        let currentTab = 'chat';
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+
+        if (typeof marked !== 'undefined') { marked.setOptions({ breaks: true }); }
+
+        userInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+        });
+
+        userInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+        });
+
+        const tabConfig = {
+            chat: { endpoint: '/ai/chat/stream', param: 'message', reasoning: true },
+            tool: { endpoint: '/ai/tool/ask', param: 'message', reasoning: true },
+            react: { endpoint: '/ai/agent/chat', advisorEndpoint: '/ai/agent/chat-with-advisor', param: 'message', reasoning: true },
+            memory: { endpoint: '/ai/memory/chat', param: 'message', reasoning: true }
+        };
+
+        // ChatMemory session
+        let memorySessionId = generateSessionId();
+        document.getElementById('memory-session-id').textContent = memorySessionId;
+
+        function generateSessionId() {
+            return 'session-' + Math.random().toString(36).substring(2, 8);
+        }
+
+        function newSession() {
+            memorySessionId = generateSessionId();
+            document.getElementById('memory-session-id').textContent = memorySessionId;
+            const msgArea = document.getElementById('msgs-memory');
+            if (msgArea) msgArea.innerHTML = '';
+        }
+
+        function clearMemory() {
+            fetch('/ai/memory/' + memorySessionId, { method: 'DELETE' })
+                .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+                .then(() => {
+                    const msgArea = document.getElementById('msgs-memory');
+                    if (msgArea) msgArea.innerHTML = '';
+                    addMessage('memory', 'assistant', '✅ 会话记忆已清除，可以开始全新对话。');
+                })
+                .catch(err => addMessage('memory', 'error', '清除失败: ' + err.message));
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelector('.tab-btn[onclick*="\'' + tab + '\'"]').classList.add('active');
+            document.getElementById('tab-' + tab).classList.add('active');
+            userInput.focus();
+        }
+
+        function quickSend(tab, message) {
+            switchTab(tab);
+            userInput.value = message;
+            sendMessage();
+        }
+
+        function clearCurrentTab() {
+            const msgArea = document.getElementById('msgs-' + currentTab);
+            if (msgArea) msgArea.innerHTML = '';
+        }
+
+        function scrollToBottom(msgArea) {
+            const container = msgArea.closest('.tab-content');
+            if (container) container.scrollTop = container.scrollHeight;
+        }
+
+        function addMessage(tab, role, text) {
+            const msgArea = document.getElementById('msgs-' + tab);
+            const div = document.createElement('div');
+            div.className = 'msg ' + role;
+            if (role === 'user') {
+                div.textContent = text;
+            } else if (role === 'error') {
+                div.textContent = '⚠️ ' + text;
+            } else {
+                renderMarkdown(div, text);
+            }
+            msgArea.appendChild(div);
+            scrollToBottom(msgArea);
+            return div;
+        }
+
+        function renderMarkdown(el, text) {
+            if (typeof marked !== 'undefined') {
+                el.innerHTML = '<div class="md-content">' + marked.parse(text || '') + '</div>';
+                if (typeof hljs !== 'undefined') {
+                    el.querySelectorAll('pre code').forEach(function(block) { hljs.highlightElement(block); });
+                }
+            } else {
+                el.textContent = text;
+            }
+        }
+
+        function sendMessage() {
+            const message = userInput.value.trim();
+            if (!message) return;
+            const tab = currentTab;
+            const config = tabConfig[tab];
+
+            addMessage(tab, 'user', message);
+            userInput.value = '';
+            userInput.style.height = 'auto';
+            sendBtn.disabled = true;
+
+            const url = config.endpoint + '?' + config.param + '=' + encodeURIComponent(message);
+
+            if (tab === 'react') {
+                const useAdvisor = document.getElementById('react-advisor').checked;
+                const reactUrl = (useAdvisor ? config.advisorEndpoint : config.endpoint) + '?' + config.param + '=' + encodeURIComponent(message);
+                sendGetStream(tab, reactUrl);
+            } else if (tab === 'memory') {
+                const memoryUrl = config.endpoint + '?conversationId=' + encodeURIComponent(memorySessionId) + '&' + config.param + '=' + encodeURIComponent(message);
+                sendGetStream(tab, memoryUrl);
+            } else {
+                sendGetStream(tab, url);
+            }
+        }
+
+        // === GET SSE via EventSource（统一 reasoning/token/done 事件协议）===
+        function sendGetStream(tab, url) {
+            const msgArea = document.getElementById('msgs-' + tab);
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'msg assistant';
+            msgArea.appendChild(msgDiv);
+            const indicator = createIndicator();
+            msgDiv.appendChild(indicator);
+            sendReasoningStream(msgArea, msgDiv, indicator, url);
+        }
+
+        // === SSE with named events: reasoning / token / done ===
+        function sendReasoningStream(msgArea, msgDiv, indicator, url) {
+            let detailsEl = null, reasoningEl = null;
+            const answerDiv = document.createElement('div');
+            let rawText = '';
+            const es = new EventSource(url);
+
+            es.addEventListener('reasoning', function(e) {
+                if (indicator.parentNode) indicator.remove();
+                if (!detailsEl) {
+                    detailsEl = document.createElement('details');
+                    detailsEl.open = true;
+                    detailsEl.className = 'reasoning-box';
+                    const summary = document.createElement('summary');
+                    summary.textContent = '💭 思考中...';
+                    detailsEl.appendChild(summary);
+                    reasoningEl = document.createElement('div');
+                    reasoningEl.className = 'reasoning-text';
+                    detailsEl.appendChild(reasoningEl);
+                    msgDiv.appendChild(detailsEl);
+                }
+                reasoningEl.textContent += e.data;
+                scrollToBottom(msgArea);
+            });
+
+            es.addEventListener('token', function(e) {
+                if (indicator.parentNode) indicator.remove();
+                if (detailsEl && detailsEl.open) {
+                    detailsEl.open = false;
+                    detailsEl.querySelector('summary').textContent = '💭 已深度思考';
+                }
+                if (answerDiv.parentNode !== msgDiv) msgDiv.appendChild(answerDiv);
+                rawText += e.data;
+                renderMarkdown(answerDiv, rawText);
+                scrollToBottom(msgArea);
+            });
+
+            es.addEventListener('done', function() {
+                if (detailsEl) {
+                    detailsEl.open = false;
+                    detailsEl.querySelector('summary').textContent = '💭 已深度思考';
+                }
+                es.close();
+                sendBtn.disabled = false;
+                userInput.focus();
+            });
+
+            es.onerror = function() {
+                if (indicator.parentNode) indicator.remove();
+                if (detailsEl) { detailsEl.open = false; detailsEl.querySelector('summary').textContent = '💭 已深度思考'; }
+                if (!rawText && !detailsEl) {
+                    msgDiv.className = 'msg error';
+                    msgDiv.textContent = '⚠️ 连接失败，请确认服务已启动';
+                }
+                es.close();
+                sendBtn.disabled = false;
+                userInput.focus();
+            };
+        }
+
+        function createIndicator() {
+            const indicator = document.createElement('div');
+            indicator.className = 'typing-indicator';
+            indicator.innerHTML = '<span></span><span></span><span></span>';
+            return indicator;
+        }
+
+        userInput.focus();
+    </script>
+</body>
+</html>
