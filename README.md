@@ -21,6 +21,7 @@
 - **Web 搜索** — 模型内置联网检索，实时获取最新信息（无需额外 API Key）
 - **HTTP 请求** — 调用任意 REST API
 - **GitHub 集成** — 通过 API 操作 Issues、PR、仓库、Pinned Repos 等
+- **本地知识库** — 文档（pdf/docx/txt/md/rst）分块向量化持久化到本机，支持语义检索，提供增删查列四类工具
 - **任务追踪** — 通过 todo_write 工具管理待办事项，追踪多步骤任务执行进度
 - **Subagent 协作** — 声明式定义子 agent 角色，派发专项任务并行执行，内置代码评审、测试、调研、文档四类角色
 - **Skills 扩展** — Markdown 定义的可复用工作流指令，支持全局、Babi 专属、项目级三级加载
