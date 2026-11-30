@@ -1,8 +1,11 @@
 package org.hongxi.babi.spring.controller;
 
 import org.hongxi.babi.spring.service.VisionService;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import reactor.core.publisher.Flux;
 
 /**
  * 多模态图像处理控制器
@@ -92,5 +95,58 @@ public class VisionController {
     public String compareImages(@RequestParam String imageUrl1,
                                               @RequestParam String imageUrl2) {
         return visionService.compareImages(imageUrl1, imageUrl2);
+    }
+
+    // ==================== 流式变体（reasoning/token/done SSE 事件） ====================
+
+    /**
+     * 通过 URL 分析图片（流式，展示思考过程）
+     */
+    @PostMapping(value = "/analyze-url/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> analyzeImageByUrlStream(@RequestParam String imageUrl,
+                                                                 @RequestParam(defaultValue = "请详细描述这张图片的内容") String prompt) {
+        return visionService.analyzeImageByUrlStream(imageUrl, prompt);
+    }
+
+    /**
+     * 上传并分析图片（流式，展示思考过程）
+     */
+    @PostMapping(value = "/analyze-upload/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> analyzeUploadedFileStream(@RequestParam("file") MultipartFile file,
+                                                                   @RequestParam(defaultValue = "请详细描述这张图片的内容") String prompt) {
+        return visionService.analyzeUploadedImageStream(file, prompt);
+    }
+
+    /**
+     * OCR 文字识别（流式，展示思考过程）
+     */
+    @PostMapping(value = "/ocr/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> ocrTextRecognitionStream(@RequestParam String imageUrl) {
+        return visionService.ocrStream(imageUrl);
+    }
+
+    /**
+     * 图表分析（流式，展示思考过程）
+     */
+    @PostMapping(value = "/chart-analysis/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> analyzeChartStream(@RequestParam String imageUrl) {
+        return visionService.analyzeChartStream(imageUrl);
+    }
+
+    /**
+     * 代码截图转代码（流式，展示思考过程）
+     */
+    @PostMapping(value = "/code-from-image/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> codeFromImageStream(@RequestParam String imageUrl) {
+        return visionService.codeFromImageStream(imageUrl);
+    }
+
+    /**
+     * 多图片对比分析（流式，展示思考过程）
+     */
+    @PostMapping(value = "/compare/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> compareImagesStream(@RequestParam String imageUrl1,
+                                                             @RequestParam String imageUrl2) {
+        return visionService.compareImagesStream(imageUrl1, imageUrl2);
     }
 }

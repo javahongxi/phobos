@@ -68,6 +68,20 @@
         .reasoning-box { margin-bottom: 10px; border-left: 3px solid #d2e3fc; background: #f8fafd; border-radius: 6px; padding: 8px 12px; }
         .reasoning-box summary { cursor: pointer; color: #1a73e8; font-size: 12px; user-select: none; outline: none; }
         .reasoning-text { margin-top: 6px; font-size: 13px; color: #888; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+
+        .ingest-panel { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+        .ingest-panel textarea { border: 1px solid #ddd; border-radius: 6px; padding: 8px 12px; font-size: 13px; font-family: inherit; resize: vertical; outline: none; }
+        .ingest-panel textarea:focus { border-color: #1a73e8; }
+        .panel-title { font-size: 13px; font-weight: 600; color: #555; }
+        .panel-btn { background: #1a73e8; color: #fff; border: none; border-radius: 6px; padding: 7px 14px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+        .panel-btn:hover { background: #1557b0; }
+        .panel-btn.danger { background: #fce8e6; color: #c5221f; border: 1px solid #f5c6c2; }
+        .panel-btn.danger:hover { background: #f8d0cc; }
+        .panel-input { flex: 1; min-width: 160px; border: 1px solid #ddd; border-radius: 6px; padding: 7px 12px; font-size: 13px; outline: none; }
+        .panel-input:focus { border-color: #1a73e8; }
+        .panel-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .panel-label { font-size: 12px; color: #666; white-space: nowrap; }
+        .msg.assistant img { max-width: 100%; border-radius: 8px; margin: 6px 6px 0 0; }
     </style>
 </head>
 <body>
@@ -81,6 +95,13 @@
         <button class="tab-btn" onclick="switchTab('memory')">对话记忆</button>
         <button class="tab-btn" onclick="switchTab('tool')">工具调用</button>
         <button class="tab-btn" onclick="switchTab('react')">ReAct</button>
+        <button class="tab-btn" onclick="switchTab('rag')">RAG 知识库</button>
+        <button class="tab-btn" onclick="switchTab('ltm')">长期记忆</button>
+        <button class="tab-btn" onclick="switchTab('vision')">视觉理解</button>
+        <button class="tab-btn" onclick="switchTab('audio')">语音合成</button>
+        <button class="tab-btn" onclick="switchTab('image')">图片生成</button>
+        <button class="tab-btn" onclick="switchTab('prompt')">Prompt 模板</button>
+        <button class="tab-btn" onclick="switchTab('adv')">进阶用法</button>
     </div></div>
 
     <!-- 对话记忆 -->
@@ -149,6 +170,199 @@
         </div>
     </div>
 
+    <!-- RAG 知识库 -->
+    <div id="tab-rag" class="tab-content">
+        <div class="content-inner">
+            <div class="desc">
+                RAG 检索增强生成，依赖 PgVector（先在本模块目录执行 <code>psql -f init_ai_demo.sql</code> 建库建表）。<br>
+                流程：先摄入文档（文本 <code>POST /ai/rag/ingest</code> / 文件 <code>POST /ai/rag/ingest-file</code>），再在下方输入框提问（<code>GET /ai/rag/query/stream?question=...</code>，SSE 流式展示思考过程），AI 基于检索到的知识片段回答。
+            </div>
+            <div class="ingest-panel">
+                <div class="panel-title">📥 文档摄入</div>
+                <textarea id="rag-ingest-content" rows="3" placeholder="粘贴要入库的文本内容，如项目文档、笔记..."></textarea>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <input id="rag-ingest-source" class="panel-input" placeholder="来源标识（可选，默认 manual-input）">
+                    <button class="panel-btn" onclick="ragIngest()">摄入文本</button>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <input type="file" id="rag-file" accept=".md,.markdown,.pdf,.html,.htm,.docx,.doc,.pptx,.ppt,.txt,.rtf" style="font-size:12px;">
+                    <button class="panel-btn" onclick="ragIngestFile()">上传文件摄入</button>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <input id="rag-delete-source" class="panel-input" placeholder="删除某来源的全部文档，输入来源标识">
+                    <button class="panel-btn danger" onclick="ragDelete()">🗑 删除来源</button>
+                </div>
+            </div>
+            <div class="examples">
+                <button onclick="ragFillExample()">填入示例文档</button>
+                <button onclick="quickSend('rag','Spring AI 是什么？')">提问：Spring AI</button>
+                <button onclick="quickSend('rag','RAG 是怎么减少幻觉的？')">提问：RAG 幻觉</button>
+                <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#555;cursor:pointer;">
+                    <input type="checkbox" id="rag-advisor" style="cursor:pointer;"> 使用 QuestionAnswerAdvisor（/query-advisor/stream）
+                </label>
+            </div>
+            <div class="msg-area" id="msgs-rag"></div>
+        </div>
+    </div>
+
+    <!-- 长期记忆 -->
+    <div id="tab-ltm" class="tab-content">
+        <div class="content-inner">
+            <div class="desc">
+                长期记忆对话，调用 <code>GET /ai/long-term-memory/chat/stream</code>（SSE 流式，展示思考过程；另有非流式 <code>POST /chat</code>）。<br>
+                与“对话记忆”的区别：额外通过 <code>VectorStoreChatMemoryAdvisor</code> 把历史对话向量化存入 PgVector，按语义相似度跨会话检索并补充到 system prompt，实现长期记忆。依赖 PgVector。
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:#555;">
+                <span>会话 ID：</span>
+                <code id="ltm-session-id" style="background:#f0f4ff;padding:3px 10px;border-radius:4px;color:#1a73e8;"></code>
+                <button onclick="ltmClear()" style="background:#fff3e0;border:1px solid #ffcc80;border-radius:6px;padding:4px 12px;font-size:12px;color:#e65100;cursor:pointer;">清除短期记忆</button>
+                <button onclick="ltmNewSession()" style="background:#f0f0f0;border:1px solid #ddd;border-radius:6px;padding:4px 12px;font-size:12px;color:#555;cursor:pointer;">新会话</button>
+            </div>
+            <div class="examples">
+                <button onclick="quickSend('ltm','我叫小明，是一名 Java 工程师，请记住')">告知背景</button>
+                <button onclick="quickSend('ltm','你还记得我叫什么、做什么工作吗？')">测试记忆</button>
+            </div>
+            <div class="msg-area" id="msgs-ltm"></div>
+        </div>
+    </div>
+
+    <!-- 视觉理解 -->
+    <div id="tab-vision" class="tab-content">
+        <div class="content-inner">
+            <div class="desc">
+                多模态视觉理解，基于 <code>POST /ai/vision/*/stream</code>（表单参数，SSE 流式展示思考过程；另有去 /stream 的非流式变体）。需使用支持视觉的模型（如 qwen3.7-plus）。<br>
+                在下方填入图片 URL（或上传本地图片），点各能力按钮调用对应端点；在输入框提问后点“描述图片”，会把输入内容作为提示词传给 <code>/analyze-url/stream</code>。
+            </div>
+            <div class="ingest-panel">
+                <div class="panel-title">👁 图片理解</div>
+                <input id="vision-url" class="panel-input" placeholder="图片 URL，如 https://dashscope.oss-cn-beijing.aliyuncs.com/images/dog_and_girl.jpeg">
+                <div class="panel-row">
+                    <button class="panel-btn" onclick="visionAnalyze()">描述图片</button>
+                    <button class="panel-btn" onclick="visionOcr()">OCR 识字</button>
+                    <button class="panel-btn" onclick="visionChart()">图表分析</button>
+                    <button class="panel-btn" onclick="visionCode()">图转代码</button>
+                </div>
+                <div class="panel-row">
+                    <input id="vision-url2" class="panel-input" placeholder="第二张图片 URL（对比场景）">
+                    <button class="panel-btn" onclick="visionCompare()">对比图片</button>
+                </div>
+                <div class="panel-row">
+                    <input type="file" id="vision-file" accept="image/*" style="font-size:12px;">
+                    <button class="panel-btn" onclick="visionUpload()">上传图片并描述</button>
+                </div>
+            </div>
+            <div class="examples">
+                <button onclick="visionFillExample()">填入示例图片</button>
+            </div>
+            <div class="msg-area" id="msgs-vision"></div>
+        </div>
+    </div>
+
+    <!-- 语音合成 -->
+    <div id="tab-audio" class="tab-content">
+        <div class="content-inner">
+            <div class="desc">
+                TTS 语音合成，调用 <code>GET /ai/audio/tts?text=...&amp;voice=...</code>，返回 audio/mpeg 二进制，前端用 blob URL 播放。<br>
+                自定义 <code>DashScopeTtsModel</code> 实现 Spring AI 的 <code>TextToSpeechModel</code> 接口（DashScope 不支持 OpenAI 标准 /v1/audio/speech）。
+            </div>
+            <div class="panel-row">
+                <span class="panel-label">音色：</span>
+                <input id="tts-voice" class="panel-input" placeholder="留空使用默认 longanyang（龙安洋）">
+            </div>
+            <div class="examples">
+                <button onclick="quickSend('audio','你好，我是 Spring AI 接通的 DashScope CosyVoice 语音助手。')">试听示例</button>
+            </div>
+            <div class="msg-area" id="msgs-audio"></div>
+        </div>
+    </div>
+
+    <!-- 图片生成 -->
+    <div id="tab-image" class="tab-content">
+        <div class="content-inner">
+            <div class="desc">
+                文生图，先 <code>POST /ai/image/generate?prompt=...&amp;n=1&amp;size=1024x1024</code> 提交异步任务拿到 <code>taskId</code>，再轮询 <code>GET /ai/image/status/{taskId}</code> 直到 SUCCEEDED。<br>
+                自定义 <code>DashScopeImageModel</code> 实现 Spring AI 的 <code>ImageModel</code> 接口。在输入框直接描述想要的图片即可。
+            </div>
+            <div class="panel-row">
+                <span class="panel-label">数量</span>
+                <input id="img-n" class="panel-input" style="max-width:70px;" value="1">
+                <span class="panel-label">尺寸</span>
+                <select id="img-size" class="panel-input" style="max-width:160px;">
+                    <option value="1024x1024">1024x1024</option>
+                    <option value="1280x720">1280x720</option>
+                    <option value="720x1280">720x1280</option>
+                </select>
+            </div>
+            <div class="examples">
+                <button onclick="quickSend('image','一只在太空中阅读的猫，扁平插画风格')">示例：太空读摄猫</button>
+            </div>
+            <div class="msg-area" id="msgs-image"></div>
+        </div>
+    </div>
+
+    <!-- Prompt 模板 -->
+    <div id="tab-prompt" class="tab-content">
+        <div class="content-inner">
+            <div class="desc">
+                PromptTemplate 模板渲染，均为 <code>POST /ai/prompt/*/stream</code>（JSON body，SSE 流式展示思考过程；另有去 /stream 的纯文本变体）。<br>
+                在产品名输入框（或底部输入框）填写产品名可快速试产品文案；代码解释与自定义模板使用各自面板。
+            </div>
+            <div class="ingest-panel">
+                <div class="panel-title">📦 产品文案（/product）</div>
+                <div class="panel-row">
+                    <input id="pt-product" class="panel-input" placeholder="产品名，如 智能保温杯">
+                    <input id="pt-category" class="panel-input" placeholder="类别，如 家居">
+                    <input id="pt-tone" class="panel-input" placeholder="风格，如 专业/幽默/简洁">
+                    <button class="panel-btn" onclick="promptProduct()">生成文案</button>
+                </div>
+            </div>
+            <div class="ingest-panel">
+                <div class="panel-title">💻 代码解释（/code）</div>
+                <textarea id="pt-code" rows="4" placeholder="粘贴待解释的代码片段"></textarea>
+                <div class="panel-row">
+                    <input id="pt-language" class="panel-input" placeholder="语言，如 Java" value="Java">
+                    <input id="pt-level" class="panel-input" placeholder="深度，如 初学者/中级/高级" value="中级">
+                    <button class="panel-btn" onclick="promptCode()">解释代码</button>
+                </div>
+            </div>
+            <div class="ingest-panel">
+                <div class="panel-title">🧩 自定义模板（/custom）</div>
+                <textarea id="pt-template" rows="2" placeholder="模板，用 {name} 形式写占位符，如：用三句话向 {audience} 介绍 {topic}"></textarea>
+                <div class="panel-row">
+                    <input id="pt-vars" class="panel-input" placeholder='变量 JSON，如 {"audience":"初学者","topic":"Spring AI"}'>
+                    <button class="panel-btn" onclick="promptCustom()">渲染模板</button>
+                </div>
+            </div>
+            <div class="msg-area" id="msgs-prompt"></div>
+        </div>
+    </div>
+
+    <!-- 进阶用法 -->
+    <div id="tab-adv" class="tab-content">
+        <div class="content-inner">
+            <div class="desc">
+                System Message / Few-shot / 温度控制走 <code>/ai/advanced/*/stream</code>（SSE 流式，展示思考过程）；结构化输出 <code>POST /ai/advanced/extract-user</code> 保留非流式 JSON。<br>
+                选择模式后在输入框发送即可：不同 <code>temperature</code> 与提示技巧会明显改变回答风格。
+            </div>
+            <div class="panel-row">
+                <span class="panel-label">模式：</span>
+                <select id="adv-mode" class="panel-input" style="max-width:300px;">
+                    <option value="system-message">System Message — Java 架构师人设（低温度）</option>
+                    <option value="few-shot">Few-shot — 自然语言转 Java 代码</option>
+                    <option value="creative">Creative — 高温度创意写作</option>
+                    <option value="extract-user">Structured Output — 提取个人信息为 JSON</option>
+                </select>
+            </div>
+            <div class="examples">
+                <button onclick="quickSend('adv','如何设计一个支持干万级用户的短链接服务？')">架构设计</button>
+                <button onclick="quickSend('adv','创建一个 map，键是用户名，值是年龄')">代码转换</button>
+                <button onclick="quickSend('adv','写一首关于凌晨三点机房的短诗')">创意写作</button>
+                <button onclick="quickSend('adv','我叫小红，28 岁，邮箱 hong@example.com，喜欢登山和摄影，是一名产品经理')">信息提取</button>
+            </div>
+            <div class="msg-area" id="msgs-adv"></div>
+        </div>
+    </div>
+
     <!-- AI 对话 -->
     <div id="tab-chat" class="tab-content active">
         <div class="content-inner">
@@ -195,7 +409,14 @@
             chat: { endpoint: '/ai/chat/stream', param: 'message', reasoning: true },
             tool: { endpoint: '/ai/tool/ask', param: 'message', reasoning: true },
             react: { endpoint: '/ai/agent/chat', advisorEndpoint: '/ai/agent/chat-with-advisor', param: 'message', reasoning: true },
-            memory: { endpoint: '/ai/memory/chat', param: 'message', reasoning: true }
+            memory: { endpoint: '/ai/memory/chat', param: 'message', reasoning: true },
+            rag: { stream: true, endpoint: '/ai/rag/query/stream', advisorEndpoint: '/ai/rag/query-advisor/stream', param: 'question' },
+            ltm: { stream: true, endpoint: '/ai/long-term-memory/chat/stream', param: 'message' },
+            vision: { stream: true },
+            audio: { rest: true, endpoint: '/ai/audio/tts' },
+            image: { rest: true },
+            prompt: { stream: true },
+            adv: { stream: true }
         };
 
         // ChatMemory session
@@ -228,9 +449,310 @@
             currentTab = tab;
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-            document.querySelector('.tab-btn[onclick*="\'' + tab + '\'"]').classList.add('active');
+            document.querySelector('.tab-btn[onclick*="\'' + tab + '\'\"]').classList.add('active');
             document.getElementById('tab-' + tab).classList.add('active');
             userInput.focus();
+        }
+        
+        // === 非流式 REST 通用入口（语音合成/图片生成） ===
+        function sendRest(tab, config, message) {
+            const slot = openSlot(tab);
+
+            if (tab === 'audio') {
+                let url = config.endpoint + '?text=' + encodeURIComponent(message);
+                const voice = val('tts-voice');
+                if (voice) url += '&voice=' + encodeURIComponent(voice);
+                restCall(slot, fetch(url), { blob: true });
+                return;
+            }
+            if (tab === 'image') { runImageFlow(slot, message); return; }
+            failSlot(slot, '未配置的标签页: ' + tab);
+            doneSlot();
+        }
+
+        // === 非流式 REST 通用工具 ===
+        function openSlot(tab) {
+            const msgArea = document.getElementById('msgs-' + tab);
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'msg assistant';
+            msgArea.appendChild(msgDiv);
+            const indicator = createIndicator();
+            msgDiv.appendChild(indicator);
+            scrollToBottom(msgArea);
+            return { msgArea: msgArea, msgDiv: msgDiv, indicator: indicator };
+        }
+
+        function val(id) {
+            const el = document.getElementById(id);
+            return el ? el.value.trim() : '';
+        }
+
+        function doneSlot() {
+            sendBtn.disabled = false;
+            userInput.focus();
+        }
+
+        function failSlot(slot, text) {
+            if (slot.indicator.parentNode) slot.indicator.remove();
+            slot.msgDiv.className = 'msg error';
+            slot.msgDiv.textContent = '⚠️ ' + text;
+        }
+
+        // opts: { replyField, jsonPretty, blob }
+        function restCall(slot, promise, opts) {
+            opts = opts || {};
+            promise
+                .then(async r => {
+                    if (opts.blob) {
+                        if (!r.ok) throw new Error((await r.text()) || ('HTTP ' + r.status));
+                        return r.blob();
+                    }
+                    const text = await r.text();
+                    if (!r.ok) throw new Error(text || ('HTTP ' + r.status));
+                    return text;
+                })
+                .then(data => {
+                    slot.indicator.remove();
+                    if (opts.blob) { renderAudio(slot.msgDiv, data); doneSlot(); return; }
+                    let reply = data;
+                    try {
+                        const obj = JSON.parse(data);
+                        if (opts.replyField && obj[opts.replyField]) reply = obj[opts.replyField];
+                        else if (opts.jsonPretty) reply = '```json\n' + JSON.stringify(obj, null, 2) + '\n```';
+                    } catch (e) { /* 非 JSON 按纯文本展示 */ }
+                    renderMarkdown(slot.msgDiv, reply);
+                    doneSlot();
+                })
+                .catch(err => { failSlot(slot, err.message); doneSlot(); });
+        }
+
+        function renderAudio(msgDiv, blob) {
+            msgDiv.innerHTML = '';
+            const tip = document.createElement('div');
+            tip.textContent = '🔊 合成完成（约 ' + Math.max(1, Math.round(blob.size / 1024)) + ' KB）：';
+            const audio = document.createElement('audio');
+            audio.controls = true;
+            audio.src = URL.createObjectURL(blob);
+            audio.style.width = '100%';
+            audio.style.marginTop = '6px';
+            msgDiv.appendChild(tip);
+            msgDiv.appendChild(audio);
+        }
+
+        // === 图片生成：提交任务 + 轮询状态 ===
+        function runImageFlow(slot, prompt) {
+            const n = val('img-n') || '1';
+            const size = val('img-size') || '1024x1024';
+            fetch('/ai/image/generate?prompt=' + encodeURIComponent(prompt) + '&n=' + encodeURIComponent(n) + '&size=' + encodeURIComponent(size), { method: 'POST' })
+                .then(async r => { const t = await r.text(); if (!r.ok) throw new Error(t || ('HTTP ' + r.status)); return JSON.parse(t); })
+                .then(d => {
+                    slot.indicator.remove();
+                    slot.msgDiv.textContent = '⏳ 任务 ' + d.taskId + ' 已提交，正在生成…';
+                    pollImage(slot, d.taskId, 0);
+                })
+                .catch(err => { failSlot(slot, err.message); doneSlot(); });
+        }
+
+        function pollImage(slot, taskId, attempt) {
+            fetch('/ai/image/status/' + encodeURIComponent(taskId))
+                .then(async r => { const t = await r.text(); if (!r.ok) throw new Error(t || ('HTTP ' + r.status)); return JSON.parse(t); })
+                .then(st => {
+                    if (st.status === 'SUCCEEDED' && st.urls && st.urls.length) {
+                        slot.msgDiv.innerHTML = '';
+                        const tip = document.createElement('div');
+                        tip.textContent = '✅ 生成完成，共 ' + st.urls.length + ' 张（点击可新窗口查看原图）';
+                        slot.msgDiv.appendChild(tip);
+                        st.urls.forEach(function (u) {
+                            const a = document.createElement('a');
+                            a.href = u; a.target = '_blank'; a.rel = 'noopener';
+                            const img = document.createElement('img');
+                            img.src = u; img.alt = u;
+                            a.appendChild(img);
+                            slot.msgDiv.appendChild(a);
+                        });
+                        doneSlot();
+                    } else if (st.status === 'FAILED') {
+                        failSlot(slot, '图片生成失败（任务 ' + taskId + '）');
+                        doneSlot();
+                    } else if (attempt >= 60) {
+                        failSlot(slot, '轮询超时，任务可能仍在进行，可稍后查询 /ai/image/status/' + taskId);
+                        doneSlot();
+                    } else {
+                        setTimeout(function () { pollImage(slot, taskId, attempt + 1); }, 2000);
+                    }
+                })
+                .catch(err => { failSlot(slot, '状态查询失败：' + err.message); doneSlot(); });
+        }
+
+        // === 视觉理解面板 ===
+        function visionFillExample() {
+            document.getElementById('vision-url').value = 'https://dashscope.oss-cn-beijing.aliyuncs.com/images/dog_and_girl.jpeg';
+        }
+
+        // fields 可以是普通对象（表单编码）或 FormData（文件上传）；endpoint 以 /stream 结尾时走 SSE 流式
+        function visionForm(endpoint, fields, slot) {
+            let init;
+            if (fields instanceof FormData) {
+                init = { method: 'POST', body: fields };
+            } else {
+                const body = new URLSearchParams();
+                Object.keys(fields).forEach(function (k) {
+                    if (fields[k] !== null && fields[k] !== undefined && fields[k] !== '') body.append(k, fields[k]);
+                });
+                init = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
+            }
+            if (endpoint.endsWith('/stream')) {
+                if (slot) { slot.indicator.remove(); slot.msgDiv.remove(); }
+                sendFetchStream('vision', '/ai/vision/' + endpoint, init);
+            } else {
+                restCall(slot || openSlot('vision'), fetch('/ai/vision/' + endpoint, init), {});
+            }
+        }
+
+        function visionImageUrl() {
+            const u = val('vision-url');
+            if (!u) { alert('请先填写图片 URL'); return null; }
+            return u;
+        }
+
+        function visionAnalyze() {
+            const u = visionImageUrl(); if (!u) return;
+            addMessage('vision', 'user', '🖼 描述图片：' + u);
+            visionForm('analyze-url/stream', { imageUrl: u, prompt: '请详细描述这张图片的内容' });
+        }
+
+        function visionOcr() {
+            const u = visionImageUrl(); if (!u) return;
+            addMessage('vision', 'user', '🔤 OCR 识字：' + u);
+            visionForm('ocr/stream', { imageUrl: u });
+        }
+
+        function visionChart() {
+            const u = visionImageUrl(); if (!u) return;
+            addMessage('vision', 'user', '📊 图表分析：' + u);
+            visionForm('chart-analysis/stream', { imageUrl: u });
+        }
+
+        function visionCode() {
+            const u = visionImageUrl(); if (!u) return;
+            addMessage('vision', 'user', '⌨️ 图转代码：' + u);
+            visionForm('code-from-image/stream', { imageUrl: u });
+        }
+
+        function visionCompare() {
+            const a = visionImageUrl(); if (!a) return;
+            const b = val('vision-url2');
+            if (!b) { alert('请填写第二张图片 URL'); return; }
+            addMessage('vision', 'user', '🆚 对比图片：' + a + ' vs ' + b);
+            visionForm('compare/stream', { imageUrl1: a, imageUrl2: b });
+        }
+
+        function visionUpload() {
+            const input = document.getElementById('vision-file');
+            const file = input.files[0];
+            if (!file) { alert('请先选择图片文件'); return; }
+            addMessage('vision', 'user', '🖼 上传图片：' + file.name);
+            const fd = new FormData();
+            fd.append('file', file);
+            fd.append('prompt', '请详细描述这张图片的内容');
+            visionForm('analyze-upload/stream', fd);
+        }
+
+        // === Prompt 模板面板（JSON POST + SSE 流式） ===
+        function promptJson(endpoint, body, label) {
+            addMessage('prompt', 'user', label);
+            sendFetchStream('prompt', '/ai/prompt/' + endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+        }
+
+        function promptProduct() {
+            const p = val('pt-product');
+            if (!p) { alert('请填写产品名'); return; }
+            promptJson('product/stream', { product: p, category: val('pt-category'), tone: val('pt-tone') }, '📦 产品文案：' + p);
+        }
+
+        function promptCode() {
+            const c = document.getElementById('pt-code').value.trim();
+            if (!c) { alert('请粘贴待解释的代码'); return; }
+            promptJson('code/stream', { code: c, language: val('pt-language'), level: val('pt-level') }, '💻 解释代码（' + (val('pt-language') || '未指定语言') + '）');
+        }
+
+        function promptCustom() {
+            const tpl = document.getElementById('pt-template').value.trim();
+            if (!tpl) { alert('请填写模板'); return; }
+            let vars = {};
+            const raw = val('pt-vars');
+            if (raw) {
+                try { vars = JSON.parse(raw); }
+                catch (e) { alert('变量需为合法 JSON，如 {"topic":"Spring AI"}'); return; }
+            }
+            promptJson('custom/stream', { template: tpl, variables: vars }, '🧩 自定义模板：' + tpl);
+        }
+        
+        function ragFillExample() {
+            document.getElementById('rag-ingest-content').value =
+                'Spring AI 是 Spring 生态中用于集成 AI 模型的框架，提供统一的 ChatClient 抽象、Advisor 机制、Tool Calling、结构化输出、Embedding 与向量库集成（如 PgVector）。' +
+                'RAG（检索增强生成）通过先向量检索相关文档片段，再拼入 Prompt 交给 LLM 生成回答，能显著减少幻觉并让模型回答私有知识。';
+            document.getElementById('rag-ingest-source').value = 'spring-ai-docs';
+        }
+        
+        function ragIngest() {
+            const content = document.getElementById('rag-ingest-content').value.trim();
+            const source = document.getElementById('rag-ingest-source').value.trim() || 'manual-input';
+            if (!content) { alert('请先输入要摄入的文本内容'); return; }
+            addMessage('rag', 'user', '📥 摄入文本「' + source + '」（' + content.length + ' 字符）');
+            fetch('/ai/rag/ingest', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: content, source: source })
+            })
+                .then(async r => { const t = await r.text(); if (!r.ok) throw new Error(t || ('HTTP ' + r.status)); return JSON.parse(t); })
+                .then(d => addMessage('rag', 'assistant', '✅ ' + d.message + '，来源 `' + d.source + '`，共 ' + d.chunks + ' 个分块。'))
+                .catch(e => addMessage('rag', 'error', '摄入失败：' + e.message));
+        }
+        
+        function ragIngestFile() {
+            const input = document.getElementById('rag-file');
+            const file = input.files[0];
+            if (!file) { alert('请先选择文件'); return; }
+            addMessage('rag', 'user', '📎 上传文件：' + file.name);
+            const fd = new FormData();
+            fd.append('file', file);
+            fetch('/ai/rag/ingest-file', { method: 'POST', body: fd })
+                .then(async r => { const t = await r.text(); if (!r.ok) throw new Error(t || ('HTTP ' + r.status)); return JSON.parse(t); })
+                .then(d => { addMessage('rag', 'assistant', '✅ ' + d.message + '，共 ' + d.chunks + ' 个分块。'); input.value = ''; })
+                .catch(e => addMessage('rag', 'error', '文件摄入失败：' + e.message));
+        }
+        
+        function ragDelete() {
+            const source = document.getElementById('rag-delete-source').value.trim();
+            if (!source) { alert('请输入要删除的来源标识'); return; }
+            addMessage('rag', 'user', '🗑 删除来源：' + source);
+            fetch('/ai/rag/documents?source=' + encodeURIComponent(source), { method: 'DELETE' })
+                .then(async r => { const t = await r.text(); if (!r.ok) throw new Error(t || ('HTTP ' + r.status)); return t; })
+                .then(t => addMessage('rag', 'assistant', '✅ ' + t))
+                .catch(e => addMessage('rag', 'error', '删除失败：' + e.message));
+        }
+        
+        // 长期记忆会话
+        let ltmSessionId = generateSessionId();
+        document.getElementById('ltm-session-id').textContent = ltmSessionId;
+        
+        function ltmNewSession() {
+            ltmSessionId = generateSessionId();
+            document.getElementById('ltm-session-id').textContent = ltmSessionId;
+            const msgArea = document.getElementById('msgs-ltm');
+            if (msgArea) msgArea.innerHTML = '';
+        }
+        
+        function ltmClear() {
+            fetch('/ai/long-term-memory/' + encodeURIComponent(ltmSessionId), { method: 'DELETE' })
+                .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+                .then(t => addMessage('ltm', 'assistant', '✅ ' + t))
+                .catch(err => addMessage('ltm', 'error', '清除失败: ' + err.message));
         }
 
         function quickSend(tab, message) {
@@ -289,16 +811,134 @@
 
             const url = config.endpoint + '?' + config.param + '=' + encodeURIComponent(message);
 
-            if (tab === 'react') {
+            if (config.rest) {
+                sendRest(tab, config, message);
+            } else if (tab === 'react') {
                 const useAdvisor = document.getElementById('react-advisor').checked;
                 const reactUrl = (useAdvisor ? config.advisorEndpoint : config.endpoint) + '?' + config.param + '=' + encodeURIComponent(message);
                 sendGetStream(tab, reactUrl);
             } else if (tab === 'memory') {
                 const memoryUrl = config.endpoint + '?conversationId=' + encodeURIComponent(memorySessionId) + '&' + config.param + '=' + encodeURIComponent(message);
                 sendGetStream(tab, memoryUrl);
+            } else if (tab === 'rag') {
+                const useAdvisor = document.getElementById('rag-advisor').checked;
+                const ragUrl = (useAdvisor ? config.advisorEndpoint : config.endpoint) + '?' + config.param + '=' + encodeURIComponent(message);
+                sendGetStream(tab, ragUrl);
+            } else if (tab === 'ltm') {
+                sendGetStream(tab, config.endpoint + '?conversationId=' + encodeURIComponent(ltmSessionId) + '&message=' + encodeURIComponent(message));
+            } else if (tab === 'vision') {
+                const imageUrl = val('vision-url');
+                if (!imageUrl) { alert('请先在面板填写图片 URL'); sendBtn.disabled = false; return; }
+                visionForm('analyze-url/stream', { imageUrl: imageUrl, prompt: message });
+            } else if (tab === 'prompt') {
+                promptJson('product/stream', { product: message, category: val('pt-category'), tone: val('pt-tone') }, '📦 产品文案：' + message);
+            } else if (tab === 'adv') {
+                const mode = val('adv-mode') || 'system-message';
+                if (mode === 'extract-user') {
+                    // 结构化输出无法流式，保留非流式 JSON
+                    restCall(openSlot('adv'), fetch('/ai/advanced/' + mode + '?message=' + encodeURIComponent(message), { method: 'POST' }), { jsonPretty: true });
+                } else {
+                    sendGetStream('adv', '/ai/advanced/' + mode + '/stream?message=' + encodeURIComponent(message));
+                }
             } else {
                 sendGetStream(tab, url);
             }
+        }
+
+        // === SSE 事件渲染核心（reasoning/token/done），供 EventSource 与 fetch 流式共用 ===
+        function renderSseStream(msgArea, msgDiv, indicator) {
+            const state = { detailsEl: null, reasoningEl: null, answerDiv: null, rawText: '' };
+            state.onReasoning = function(data) {
+                if (indicator.parentNode) indicator.remove();
+                if (!state.detailsEl) {
+                    state.detailsEl = document.createElement('details');
+                    state.detailsEl.open = true;
+                    state.detailsEl.className = 'reasoning-box';
+                    const summary = document.createElement('summary');
+                    summary.textContent = '💭 思考中...';
+                    state.detailsEl.appendChild(summary);
+                    state.reasoningEl = document.createElement('div');
+                    state.reasoningEl.className = 'reasoning-text';
+                    state.detailsEl.appendChild(state.reasoningEl);
+                    msgDiv.appendChild(state.detailsEl);
+                }
+                state.reasoningEl.textContent += data;
+                scrollToBottom(msgArea);
+            };
+            state.onToken = function(data) {
+                if (indicator.parentNode) indicator.remove();
+                if (state.detailsEl && state.detailsEl.open) {
+                    state.detailsEl.open = false;
+                    state.detailsEl.querySelector('summary').textContent = '💭 已深度思考';
+                }
+                if (!state.answerDiv) { state.answerDiv = document.createElement('div'); msgDiv.appendChild(state.answerDiv); }
+                state.rawText += data;
+                renderMarkdown(state.answerDiv, state.rawText);
+                scrollToBottom(msgArea);
+            };
+            state.finish = function() {
+                if (state.detailsEl) {
+                    state.detailsEl.open = false;
+                    state.detailsEl.querySelector('summary').textContent = '💭 已深度思考';
+                }
+                if (indicator.parentNode) indicator.remove();
+                sendBtn.disabled = false;
+                userInput.focus();
+            };
+            return state;
+        }
+
+        // === fetch POST/自定义请求的 SSE 流式消费（手动解析事件帧，统一 reasoning/token/done 协议） ===
+        function sendFetchStream(tab, url, init) {
+            const msgArea = document.getElementById('msgs-' + tab);
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'msg assistant';
+            msgArea.appendChild(msgDiv);
+            const indicator = createIndicator();
+            msgDiv.appendChild(indicator);
+            const st = renderSseStream(msgArea, msgDiv, indicator);
+
+            fetch(url, init)
+                .then(function(r) {
+                    if (!r.ok) return r.text().then(t => { throw new Error(t || ('HTTP ' + r.status)); });
+                    const reader = r.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buf = '';
+                    function handle(frame) {
+                        let ev = 'message', data = '';
+                        frame.split('\n').forEach(function(line) {
+                            if (line.startsWith('event:')) ev = line.slice(6).trim();
+                            else if (line.startsWith('data:')) data += (data ? '\n' : '') + line.slice(5).replace(/^ /, '');
+                        });
+                        if (ev === 'reasoning') st.onReasoning(data);
+                        else if (ev === 'token') st.onToken(data);
+                        else if (ev === 'done') st.finish();
+                    }
+                    function pump() {
+                        return reader.read().then(function(res) {
+                            if (res.done) {
+                                buf += decoder.decode();
+                                const tail = buf.split('\n\n'); buf = tail.pop();
+                                tail.forEach(handle);
+                                st.finish();
+                                return;
+                            }
+                            buf += decoder.decode(res.value, { stream: true });
+                            const parts = buf.split('\n\n');
+                            buf = parts.pop();
+                            parts.forEach(handle);
+                            return pump();
+                        });
+                    }
+                    return pump();
+                })
+                .catch(function(err) {
+                    if (!st.rawText && !st.detailsEl) {
+                        msgDiv.className = 'msg error';
+                        msgDiv.textContent = '⚠️ ' + err.message;
+                    }
+                    st.finish();
+                });
         }
 
         // === GET SSE via EventSource（统一 reasoning/token/done 事件协议）===
@@ -309,66 +949,18 @@
             msgArea.appendChild(msgDiv);
             const indicator = createIndicator();
             msgDiv.appendChild(indicator);
-            sendReasoningStream(msgArea, msgDiv, indicator, url);
-        }
-
-        // === SSE with named events: reasoning / token / done ===
-        function sendReasoningStream(msgArea, msgDiv, indicator, url) {
-            let detailsEl = null, reasoningEl = null;
-            const answerDiv = document.createElement('div');
-            let rawText = '';
+            const st = renderSseStream(msgArea, msgDiv, indicator);
             const es = new EventSource(url);
-
-            es.addEventListener('reasoning', function(e) {
-                if (indicator.parentNode) indicator.remove();
-                if (!detailsEl) {
-                    detailsEl = document.createElement('details');
-                    detailsEl.open = true;
-                    detailsEl.className = 'reasoning-box';
-                    const summary = document.createElement('summary');
-                    summary.textContent = '💭 思考中...';
-                    detailsEl.appendChild(summary);
-                    reasoningEl = document.createElement('div');
-                    reasoningEl.className = 'reasoning-text';
-                    detailsEl.appendChild(reasoningEl);
-                    msgDiv.appendChild(detailsEl);
-                }
-                reasoningEl.textContent += e.data;
-                scrollToBottom(msgArea);
-            });
-
-            es.addEventListener('token', function(e) {
-                if (indicator.parentNode) indicator.remove();
-                if (detailsEl && detailsEl.open) {
-                    detailsEl.open = false;
-                    detailsEl.querySelector('summary').textContent = '💭 已深度思考';
-                }
-                if (answerDiv.parentNode !== msgDiv) msgDiv.appendChild(answerDiv);
-                rawText += e.data;
-                renderMarkdown(answerDiv, rawText);
-                scrollToBottom(msgArea);
-            });
-
-            es.addEventListener('done', function() {
-                if (detailsEl) {
-                    detailsEl.open = false;
-                    detailsEl.querySelector('summary').textContent = '💭 已深度思考';
-                }
-                es.close();
-                sendBtn.disabled = false;
-                userInput.focus();
-            });
-
+            es.addEventListener('reasoning', function(e) { st.onReasoning(e.data); });
+            es.addEventListener('token', function(e) { st.onToken(e.data); });
+            es.addEventListener('done', function() { es.close(); st.finish(); });
             es.onerror = function() {
-                if (indicator.parentNode) indicator.remove();
-                if (detailsEl) { detailsEl.open = false; detailsEl.querySelector('summary').textContent = '💭 已深度思考'; }
-                if (!rawText && !detailsEl) {
+                if (!st.rawText && !st.detailsEl) {
                     msgDiv.className = 'msg error';
                     msgDiv.textContent = '⚠️ 连接失败，请确认服务已启动';
                 }
                 es.close();
-                sendBtn.disabled = false;
-                userInput.focus();
+                st.finish();
             };
         }
 

@@ -1,13 +1,16 @@
 package org.hongxi.babi.spring.service;
 
+import org.hongxi.babi.spring.support.ReasoningSse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import reactor.core.publisher.Flux;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -188,6 +191,128 @@ public class VisionService {
             log.error("代码提取失败", e);
             throw new RuntimeException("代码提取失败: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * 通过 URL 分析图片（流式），带思考过程
+     *
+     * @param imageUrl 图片 URL
+     * @param prompt   提示词
+     * @return reasoning/token/done SSE 事件流
+     */
+    public Flux<ServerSentEvent<String>> analyzeImageByUrlStream(String imageUrl, String prompt) {
+        log.info("流式分析图片 URL: {}", imageUrl);
+        return streamChat(imageUrl, prompt);
+    }
+
+    /**
+     * OCR 文字识别（流式）
+     */
+    public Flux<ServerSentEvent<String>> ocrStream(String imageUrl) {
+        log.info("流式 OCR 文字识别: {}", imageUrl);
+        return streamChat(imageUrl, "请提取图片中的所有文字，保持原有格式");
+    }
+
+    /**
+     * 图表分析（流式）
+     */
+    public Flux<ServerSentEvent<String>> analyzeChartStream(String imageUrl) {
+        log.info("流式分析图表: {}", imageUrl);
+        return streamChat(imageUrl, """
+                请分析这个图表，包括：
+                1. 图表类型
+                2. 数据趋势
+                3. 关键发现
+                4. 结论建议""");
+    }
+
+    /**
+     * 代码截图转代码（流式）
+     */
+    public Flux<ServerSentEvent<String>> codeFromImageStream(String imageUrl) {
+        log.info("流式代码截图转换: {}", imageUrl);
+        return streamChat(imageUrl, "请将这张图片中的代码完整提取出来，保持格式和缩进");
+    }
+
+    /**
+     * 多图片对比分析（流式）
+     */
+    public Flux<ServerSentEvent<String>> compareImagesStream(String imageUrl1, String imageUrl2) {
+        log.info("流式对比图片: {} vs {}", imageUrl1, imageUrl2);
+        try {
+            Resource image1 = new UrlResource(imageUrl1);
+            Resource image2 = new UrlResource(imageUrl2);
+            return ReasoningSse.toSse(chatClient.prompt()
+                    .user(userSpec -> userSpec
+                            .text("请对比这两张图片，分析它们的相似点和不同点")
+                            .media(MediaType.IMAGE_JPEG, image1)
+                            .media(MediaType.IMAGE_JPEG, image2))
+                    .stream()
+                    .chatResponse());
+        } catch (Exception e) {
+            log.error("图片对比失败", e);
+            return errorStream("图片对比失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 上传并分析图片（流式）
+     */
+    public Flux<ServerSentEvent<String>> analyzeUploadedImageStream(MultipartFile file, String prompt) {
+        log.info("上传并流式分析图片: {}", file.getOriginalFilename());
+        Path tempFile = null;
+        try {
+            // 流式响应期间 MultipartFile 可能已被容器清理，先落盘为临时文件
+            tempFile = Files.createTempFile("stream-upload-", "-" + file.getOriginalFilename());
+            file.transferTo(tempFile);
+
+            Resource imageResource = new UrlResource(tempFile.toUri());
+            Path toClean = tempFile;
+            return ReasoningSse.toSse(chatClient.prompt()
+                    .user(userSpec -> userSpec
+                            .text(prompt)
+                            .media(MediaType.IMAGE_JPEG, imageResource))
+                    .stream()
+                    .chatResponse())
+                    .doFinally(signal -> {
+                        try {
+                            Files.deleteIfExists(toClean);
+                        } catch (IOException e) {
+                            log.warn("删除临时文件失败: {}", toClean, e);
+                        }
+                    });
+        } catch (Exception e) {
+            log.error("上传分析图片失败", e);
+            if (tempFile != null) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException ignored) {
+                }
+            }
+            return errorStream("上传分析图片失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 单图 + 提示词的通用流式调用
+     */
+    private Flux<ServerSentEvent<String>> streamChat(String imageUrl, String prompt) {
+        try {
+            Resource imageResource = new UrlResource(imageUrl);
+            return ReasoningSse.toSse(chatClient.prompt()
+                    .user(userSpec -> userSpec
+                            .text(prompt)
+                            .media(MediaType.IMAGE_JPEG, imageResource))
+                    .stream()
+                    .chatResponse());
+        } catch (Exception e) {
+            log.error("视觉流式调用失败", e);
+            return errorStream("视觉流式调用失败: " + e.getMessage());
+        }
+    }
+
+    private Flux<ServerSentEvent<String>> errorStream(String message) {
+        return Flux.just(ReasoningSse.errorEvent(message), ReasoningSse.doneEvent());
     }
 
     /**

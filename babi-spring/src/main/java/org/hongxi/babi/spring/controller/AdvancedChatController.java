@@ -1,10 +1,14 @@
 package org.hongxi.babi.spring.controller;
 
+import org.hongxi.babi.spring.support.ReasoningSse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
 
@@ -127,5 +131,60 @@ public class AdvancedChatController {
                 .content();
         log.info("AI 回复: {}", response);
         return response;
+    }
+
+    // ==================== 流式变体（reasoning/token/done SSE 事件） ====================
+
+    /**
+     * System Message 角色对话（流式，展示思考过程）
+     */
+    @GetMapping(value = "/system-message/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> chatWithSystemMessageStream(@RequestParam String message) {
+        log.info("流式 System Message 对话: {}", message);
+        return ReasoningSse.toSse(chatClient.prompt()
+                .system("你是一个资深的 Java 架构师，擅长设计高并发、高可用的分布式系统。回答要专业、深入。")
+                .options(OpenAiChatOptions.builder().temperature(0.4))
+                .user(message)
+                .stream()
+                .chatResponse());
+    }
+
+    /**
+     * Few-shot Prompting（流式，展示思考过程）
+     */
+    @GetMapping(value = "/few-shot/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> fewShotPromptingStream(@RequestParam String message) {
+        log.info("流式 Few-shot 提示: {}", message);
+        return ReasoningSse.toSse(chatClient.prompt()
+                .system("""
+                        你是一个代码翻译助手，请将用户的自然语言转换为 Java 代码。
+                        
+                        示例 1:
+                        用户: 创建一个字符串变量 name，值为 "Hello"
+                        AI: String name = "Hello";
+                        
+                        示例 2:
+                        用户: 创建一个列表，包含 1, 2, 3
+                        AI: List<Integer> list = Arrays.asList(1, 2, 3);
+                        
+                        现在请处理用户的请求：
+                        """)
+                .user(message)
+                .stream()
+                .chatResponse());
+    }
+
+    /**
+     * 带温度参数的创意性对话（流式，展示思考过程）
+     */
+    @GetMapping(value = "/creative/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> creativeChatStream(@RequestParam String message) {
+        log.info("流式创意性对话: {}", message);
+        return ReasoningSse.toSse(chatClient.prompt()
+                .system("你是一个富有创造力的作家，擅长写故事和诗歌。")
+                .options(OpenAiChatOptions.builder().temperature(0.9))
+                .user(message)
+                .stream()
+                .chatResponse());
     }
 }

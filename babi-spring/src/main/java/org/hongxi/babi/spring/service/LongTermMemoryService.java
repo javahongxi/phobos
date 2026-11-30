@@ -1,5 +1,6 @@
 package org.hongxi.babi.spring.service;
 
+import org.hongxi.babi.spring.support.ReasoningSse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -11,7 +12,9 @@ import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 
 /**
  * 长期记忆对话服务
@@ -92,5 +95,25 @@ public class LongTermMemoryService {
     public void clearMemory(String conversationId) {
         chatMemory.clear(conversationId);
         log.info("已清除短期会话记忆，conversationId={}", conversationId);
+    }
+
+    /**
+     * 带长期记忆的多轮对话（流式，展示思考过程）
+     * <p>
+     * 两个 Advisor 同时作用于流式调用：短期记忆注入最近消息，
+     * 长期记忆按语义检索历史片段补充到 system prompt。
+     * </p>
+     *
+     * @param conversationId 会话 ID
+     * @param userMessage    用户输入
+     * @return reasoning/token/done SSE 事件流
+     */
+    public Flux<ServerSentEvent<String>> chatStream(String conversationId, String userMessage) {
+        log.info("长期记忆流式对话，conversationId={}, message={}", conversationId, userMessage);
+        return ReasoningSse.toSse(chatClient.prompt()
+                .user(userMessage)
+                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
+                .stream()
+                .chatResponse());
     }
 }

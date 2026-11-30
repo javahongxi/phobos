@@ -5,8 +5,11 @@ import org.hongxi.babi.spring.vo.ChatRequest;
 import org.hongxi.babi.spring.vo.ChatResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
 
 /**
  * 长期记忆对话控制器
@@ -74,5 +77,22 @@ public class LongTermMemoryController {
         log.info("清除长期记忆会话的短期记忆，conversationId={}", conversationId);
         longTermMemoryService.clearMemory(conversationId);
         return ResponseEntity.ok("短期会话记忆已清除（长期向量记忆保留）");
+    }
+
+    /**
+     * 带长期记忆的多轮对话（流式，展示思考过程）
+     * <p>
+     * 事件类型：{@code reasoning}（思考增量）、{@code token}（回答增量）、{@code done}（结束标记）。
+     * </p>
+     *
+     * @param conversationId 会话 ID（缺省 default）
+     * @param message        用户输入
+     * @return SSE 事件流
+     */
+    @GetMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> chatStream(@RequestParam(required = false, defaultValue = "default") String conversationId,
+                                                    @RequestParam String message) {
+        log.info("长期记忆流式对话请求，conversationId={}", conversationId);
+        return longTermMemoryService.chatStream(conversationId, message);
     }
 }

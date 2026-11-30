@@ -1,5 +1,6 @@
 package org.hongxi.babi.spring.service;
 
+import org.hongxi.babi.spring.support.ReasoningSse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -16,7 +17,9 @@ import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -134,6 +137,17 @@ public class RagService {
      * @return LLM 基于上下文生成的回答
      */
     public String query(String question, int topK) {
+        String augmentedPrompt = buildQueryPrompt(question, topK);
+        return chatClient.prompt()
+                .user(augmentedPrompt)
+                .call()
+                .content();
+    }
+
+    /**
+     * 构建 RAG 增强提示词：检索知识库文档并拼接上下文，未命中时降级为开放式提问
+     */
+    private String buildQueryPrompt(String question, int topK) {
         // 1. 从向量数据库检索相关文档（过滤掉记忆文档，只检索知识库文档）
         FilterExpressionBuilder filterBuilder = new FilterExpressionBuilder();
         List<Document> docs = vectorStore.similaritySearch(
@@ -146,10 +160,7 @@ public class RagService {
 
         if (docs.isEmpty()) {
             log.info("未找到相关文档，question={}", question);
-            return chatClient.prompt()
-                    .user("基于已有知识回答：" + question)
-                    .call()
-                    .content();
+            return "基于已有知识回答：" + question;
         }
 
         // 2. 拼接检索到的上下文
@@ -159,7 +170,7 @@ public class RagService {
         log.info("RAG 检索到 {} 个文档片段，question={}", docs.size(), question);
 
         // 3. 构建增强提示词，让 LLM 基于检索到的上下文回答
-        String augmentedPrompt = """
+        return """
                 你是一个知识问答助手。请基于以下参考资料回答用户问题。
                 尽量从参考资料中提取有用信息进行回答，如果参考资料与问题的关联度较低，
                 可以结合你的知识补充回答，但需注明哪些内容来自参考资料、哪些是你的补充。
@@ -170,11 +181,6 @@ public class RagService {
                 【用户问题】
                 %s
                 """.formatted(context, question);
-
-        return chatClient.prompt()
-                .user(augmentedPrompt)
-                .call()
-                .content();
     }
 
     /**
@@ -188,7 +194,17 @@ public class RagService {
      * @return LLM 基于上下文生成的回答
      */
     public String queryWithAdvisor(String question) {
-        ChatClient ragChatClient = chatClientBuilder
+        return ragAdvisorClient().prompt()
+                .user(question)
+                .call()
+                .content();
+    }
+
+    /**
+     * 构建带 QuestionAnswerAdvisor 的 ChatClient（流式/非流式共用）
+     */
+    private ChatClient ragAdvisorClient() {
+        return chatClientBuilder
                 .defaultAdvisors(QuestionAnswerAdvisor.builder(vectorStore)
                         .searchRequest(SearchRequest.builder()
                                 .topK(5)
@@ -208,10 +224,32 @@ public class RagService {
                             """))
                         .build())
                 .build();
-        return ragChatClient.prompt()
+    }
+
+    // ==================== 流式变体（reasoning/token/done SSE 事件） ====================
+
+    /**
+     * RAG 查询（流式，展示思考过程）
+     *
+     * @param question 用户问题
+     * @param topK     返回的最相关文档数量
+     * @return reasoning/token/done SSE 事件流
+     */
+    public Flux<ServerSentEvent<String>> queryStream(String question, int topK) {
+        return ReasoningSse.toSse(chatClient.prompt()
+                .user(buildQueryPrompt(question, topK))
+                .stream()
+                .chatResponse());
+    }
+
+    /**
+     * 使用 QuestionAnswerAdvisor 的 RAG 查询（流式，展示思考过程）
+     */
+    public Flux<ServerSentEvent<String>> queryWithAdvisorStream(String question) {
+        return ReasoningSse.toSse(ragAdvisorClient().prompt()
                 .user(question)
-                .call()
-                .content();
+                .stream()
+                .chatResponse());
     }
 
     /**

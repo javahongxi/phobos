@@ -6,8 +6,11 @@ import org.hongxi.babi.spring.vo.CustomTemplateRequest;
 import org.hongxi.babi.spring.vo.ProductDescriptionRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
 
 /**
  * PromptTemplate 提示词模板控制器
@@ -90,5 +93,36 @@ public class PromptTemplateController {
         log.info("PromptTemplate 自定义模板请求，variables={}", request.variables().keySet());
         String result = promptTemplateService.customTemplate(request.template(), request.variables());
         return ResponseEntity.ok(result);
+    }
+
+    // ==================== 流式变体（reasoning/token/done SSE 事件） ====================
+
+    /**
+     * 产品描述（流式，展示思考过程），请求体同 {@link #generateProductDescription}
+     */
+    @PostMapping(value = "/product/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> generateProductDescriptionStream(@RequestBody ProductDescriptionRequest request) {
+        log.info("PromptTemplate 流式产品描述请求，product={}", request.product());
+        return promptTemplateService.generateProductDescriptionStream(
+                request.product(), request.category(), request.tone());
+    }
+
+    /**
+     * 代码解释（流式，展示思考过程），请求体同 {@link #explainCode}
+     */
+    @PostMapping(value = "/code/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> explainCodeStream(@RequestBody CodeExplainRequest request) {
+        log.info("PromptTemplate 流式代码解释请求，language={}", request.language());
+        return promptTemplateService.explainCodeStream(
+                request.code(), request.language(), request.level());
+    }
+
+    /**
+     * 自定义模板（流式，展示思考过程），请求体同 {@link #customTemplate}
+     */
+    @PostMapping(value = "/custom/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> customTemplateStream(@RequestBody CustomTemplateRequest request) {
+        log.info("PromptTemplate 流式自定义模板请求，variables={}", request.variables().keySet());
+        return promptTemplateService.customTemplateStream(request.template(), request.variables());
     }
 }

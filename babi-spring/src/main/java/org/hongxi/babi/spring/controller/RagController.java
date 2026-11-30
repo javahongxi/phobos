@@ -4,9 +4,12 @@ import org.hongxi.babi.spring.service.RagService;
 import org.hongxi.babi.spring.vo.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import reactor.core.publisher.Flux;
 
 /**
  * RAG（检索增强生成）控制器
@@ -135,5 +138,26 @@ public class RagController {
         log.info("删除文档请求，source={}", source);
         ragService.deleteBySource(source);
         return ResponseEntity.ok("文档删除成功");
+    }
+
+    // ==================== 流式变体（reasoning/token/done SSE 事件） ====================
+
+    /**
+     * RAG 查询（流式，展示思考过程），参数同 {@link #query}
+     */
+    @GetMapping(value = "/query/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> queryStream(@RequestParam String question,
+                                                     @RequestParam(required = false, defaultValue = "3") int topK) {
+        log.info("RAG 流式查询请求，question={}, topK={}", question, topK);
+        return ragService.queryStream(question, topK);
+    }
+
+    /**
+     * RAG Advisor 查询（流式，展示思考过程），参数同 {@link #queryWithAdvisor}
+     */
+    @GetMapping(value = "/query-advisor/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> queryWithAdvisorStream(@RequestParam String question) {
+        log.info("RAG Advisor 流式查询请求，question={}", question);
+        return ragService.queryWithAdvisorStream(question);
     }
 }
