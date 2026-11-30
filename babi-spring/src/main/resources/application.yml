@@ -5,7 +5,7 @@ spring:
   application:
     name: babi-spring
   datasource:
-    # RAG 示例依赖 PgVector（docker-compose 起 PG 后执行 spacecloud 的 init_ai_demo.sql）
+    # RAG 示例依赖 PgVector（起 PG 后在本模块目录执行 psql -f init_ai_demo.sql 建库建表）
     url: jdbc:postgresql://localhost:5432/ai_demo
     username: ai_user
     password: ai_user
